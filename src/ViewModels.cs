@@ -188,6 +188,9 @@ namespace MemoryViewer
 
         public ObservableCollection<GroupVM> Groups { get; private set; }
         public ObservableCollection<DiagVM> Diagnosis { get; private set; }
+        public ObservableCollection<TileVM> Tiles { get; private set; }
+        string topText = "";
+        public string TopText { get { return topText; } set { Set(ref topText, value); } }
         public ICommand RefreshCommand { get; private set; }
         public ICommand TrimAllCommand { get; private set; }
         public ICommand ElevateCommand { get; private set; }
@@ -254,6 +257,7 @@ namespace MemoryViewer
             window = w;
             Groups = new ObservableCollection<GroupVM>();
             Diagnosis = new ObservableCollection<DiagVM>();
+            Tiles = new ObservableCollection<TileVM>();
             IsAdmin = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
             RefreshCommand = new Relay(_ => Refresh());
             TrimAllCommand = new Relay(_ => TrimAll());
@@ -357,6 +361,7 @@ namespace MemoryViewer
             foreach (var k in master.Keys.Where(k => !seen.Contains(k)).ToList()) master.Remove(k);
             ApplyView();
             BuildDiagnosis(s, groups, used, comp);
+            BuildTiles(s, groups, total, comp, kernel, other);
         }
 
         void UpdateGroup(GroupVM vm, GroupData g, long total, long maxPriv)
@@ -449,6 +454,47 @@ namespace MemoryViewer
                 int idx = target.IndexOf(desired[i]);
                 if (idx >= 0) target.Move(idx, i); else target.Insert(i, desired[i]);
             }
+        }
+
+        /// <summary>内存地图：占得多的软件各一块，其余合成“其他程序”，再加上系统、共用文件和可用。</summary>
+        void BuildTiles(Snapshot s, List<GroupData> groups, long total, long comp, long kernel, long other)
+        {
+            var res = Application.Current.Resources;
+            Func<string, Brush> b = k => (Brush)res[k];
+            var list = new List<TileVM>();
+            var progs = groups.Where(g => g.Key != "k:memcomp").OrderByDescending(g => g.Private).ToList();
+            var top = progs.Take(12).Where(g => g.Private >= total / 200).ToList();
+            foreach (var g in top)
+            {
+                GroupVM vm;
+                master.TryGetValue(g.Key, out vm);
+                var cap = vm;
+                list.Add(new TileVM
+                {
+                    Name = g.Name, MemText = Fmt.Size(g.Private), Weight = g.Private,
+                    Fill = b(g.Cat == Cat.App ? "TileAppBrush" : g.Cat == Cat.Background ? "TileBgBrush" : "TileSysBrush"), Fg = b("TileTextBrush"),
+                    Tooltip = g.Name + "：" + Fmt.Size(g.Private) + "（" + g.Procs.Count + " 个进程）\n" + g.Desc + "\n点一下在下面的列表里找到它",
+                    Clickable = cap != null, Command = new Relay(_ => { if (cap != null) FocusGroup(cap); }),
+                });
+            }
+            var rest = progs.Skip(top.Count).ToList();
+            long restSum = rest.Sum(g => g.Private);
+            if (restSum > 0)
+                list.Add(new TileVM { Name = "其他 " + rest.Count + " 个程序", MemText = Fmt.Size(restSum), Weight = restSum, Fill = b("TileOtherBrush"), Fg = b("TileTextBrush"), Tooltip = "其余程序加起来占的内存" });
+            if (comp > 0) list.Add(new TileVM { Name = "压缩内存", MemText = Fmt.Size(comp), Weight = comp, Fill = b("TileSysBrush"), Fg = b("TileTextBrush"), Tooltip = "内存紧张时，系统把暂时不用的数据压缩后放在这里" });
+            if (kernel > 0) list.Add(new TileVM { Name = "系统和驱动", MemText = Fmt.Size(kernel), Weight = kernel, Fill = b("TileSysBrush"), Fg = b("TileTextBrush"), Tooltip = "Windows 系统本身和硬件驱动占的内存" });
+            if (other > 0) list.Add(new TileVM { Name = "共用文件和临时数据", MemText = Fmt.Size(other), Weight = other, Fill = b("TileOtherBrush"), Fg = b("TileTextBrush"), Tooltip = "多个程序共用的文件（程序本身、打开的大文件、AI 模型等），以及系统临时存着的数据" });
+
+            Tiles.Clear();
+            foreach (var t in list) Tiles.Add(t);
+            TopText = progs.Count > 0 ? progs[0].Name + " · " + Fmt.Size(progs[0].Private) : "";
+        }
+
+        void FocusGroup(GroupVM vm)
+        {
+            FilterAll = true;
+            SearchText = vm.Name;
+            vm.IsExpanded = true;
         }
 
         void BuildDiagnosis(Snapshot s, List<GroupData> groups, long used, long comp)

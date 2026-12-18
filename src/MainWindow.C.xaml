@@ -1,0 +1,296 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="内存占用查看器" Width="1200" Height="860" MinWidth="960" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource TextBrush}"
+        FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" FontSize="12.5"
+        UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Ideal">
+
+  <Grid>
+    <Grid Margin="24,16,24,10">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="Auto"/>
+        <RowDefinition Height="*"/>
+        <RowDefinition Height="Auto"/>
+      </Grid.RowDefinitions>
+
+      <!-- 标题栏 -->
+      <Grid Grid.Row="0" Margin="0,0,0,14">
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="内存占用查看器" FontSize="22" FontWeight="SemiBold"/>
+          <TextBlock Text="看清每个程序是干什么的、占了多少内存，不需要的可以直接关掉" Foreground="{DynamicResource SubTextBrush}" Margin="0,3,0,0"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <CheckBox Content="自动刷新" IsChecked="{Binding AutoRefresh}" Style="{StaticResource Toggle}" VerticalAlignment="Center" Margin="0,0,16,0"/>
+          <Button Style="{StaticResource SecondaryButton}" Command="{Binding RefreshCommand}" Margin="0,0,8,0" ToolTip="马上重新读取一次">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE72C;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+              <TextBlock Text="刷新"/>
+            </StackPanel>
+          </Button>
+          <Button Style="{StaticResource SecondaryButton}" Command="{Binding TrimAllCommand}" AutomationProperties.Name="全部暂时释放"
+                  ToolTip="让所有程序暂时让出不用的内存。数字会下降，但再用到时可能会卡一下，占用也会慢慢回来；真要腾出内存，要关掉不用的软件。">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,7,0"/>
+              <TextBlock Text="全部暂时释放"/>
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+
+      <!-- 四个数字 -->
+      <UniformGrid Grid.Row="1" Columns="4" Margin="0,0,0,12">
+        <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,10,0">
+          <StackPanel>
+            <TextBlock Text="已用内存" Foreground="{DynamicResource SubTextBrush}" FontSize="12"/>
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+              <TextBlock Text="{Binding UsedText}" FontSize="24" FontWeight="SemiBold" FontFamily="Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI"/>
+              <TextBlock Text="{Binding TotalText}" Foreground="{DynamicResource SubTextBrush}" VerticalAlignment="Bottom" Margin="6,0,0,4"/>
+            </StackPanel>
+            <Grid Height="6" Margin="0,10,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{Binding SegProg}"/>
+                <ColumnDefinition Width="{Binding SegKernel}"/>
+                <ColumnDefinition Width="{Binding SegComp}"/>
+                <ColumnDefinition Width="{Binding SegOther}"/>
+                <ColumnDefinition Width="{Binding SegAvail}"/>
+              </Grid.ColumnDefinitions>
+              <Border Grid.Column="0" Background="{DynamicResource SegProgBrush}" CornerRadius="3,0,0,3" Margin="0,0,1,0" ToolTip="程序占用"/>
+              <Border Grid.Column="1" Background="{DynamicResource SegKernelBrush}" Margin="0,0,1,0" ToolTip="系统和驱动"/>
+              <Border Grid.Column="2" Background="{DynamicResource SegCompBrush}" Margin="0,0,1,0" ToolTip="压缩内存"/>
+              <Border Grid.Column="3" Background="{DynamicResource SegOtherBrush}" Margin="0,0,1,0" ToolTip="共用文件和临时数据"/>
+              <Border Grid.Column="4" Background="{DynamicResource SegAvailBrush}" CornerRadius="0,3,3,0" ToolTip="可用"/>
+            </Grid>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,10,0" ToolTip="还能马上拿来用的内存（包括系统临时存着、随时能腾出来的数据）。">
+          <StackPanel>
+            <TextBlock Text="可用" Foreground="{DynamicResource SubTextBrush}" FontSize="12"/>
+            <TextBlock Text="{Binding AvailText}" FontSize="24" FontWeight="SemiBold" Margin="0,4,0,0" FontFamily="Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI"/>
+            <TextBlock Text="{Binding UsedPct}" Foreground="{DynamicResource FaintBrush}" FontSize="12" Margin="0,6,0,0"/>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Padding="16,12" Margin="0,0,10,0" ToolTip="所有程序总共向系统申请的内存，包括在内存里的和暂存在硬盘上的。一旦用满，程序就会提示“内存不足”。">
+          <StackPanel>
+            <TextBlock Text="虚拟内存" Foreground="{DynamicResource SubTextBrush}" FontSize="12"/>
+            <TextBlock Text="{Binding CommitText}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0"/>
+            <TextBlock Text="快用完了，再开大软件可能提示内存不足" Foreground="{DynamicResource WarnTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                       Visibility="{Binding CommitWarn, Converter={StaticResource BoolVis}}"/>
+          </StackPanel>
+        </Border>
+        <Border Style="{StaticResource Card}" Padding="16,12">
+          <StackPanel>
+            <TextBlock Text="占用最多" Foreground="{DynamicResource SubTextBrush}" FontSize="12"/>
+            <TextBlock Text="{Binding TopText}" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,8,0,0"/>
+          </StackPanel>
+        </Border>
+      </UniformGrid>
+
+      <!-- 结论 -->
+      <Border Grid.Row="2" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="3,0,0,0" Padding="14,4,0,4" Margin="0,0,0,14">
+        <StackPanel>
+          <TextBlock Text="{Binding Headline}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <ItemsControl ItemsSource="{Binding Diagnosis}" Margin="0,2,0,0">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid Margin="0,6,0,0">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="18"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                  </Grid.ColumnDefinitions>
+                  <Ellipse Width="7" Height="7" Fill="{Binding Dot}" VerticalAlignment="Top" Margin="0,7,0,0" HorizontalAlignment="Left"/>
+                  <TextBlock Grid.Column="1" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource SubTextBrush}">
+                    <Run Text="{Binding Lead, Mode=OneWay}" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/><Run Text="{Binding Text, Mode=OneWay}"/>
+                  </TextBlock>
+                  <Button Grid.Column="2" Content="{Binding ActionText}" Command="{Binding ActionCommand}" Style="{StaticResource SmallDanger}"
+                          Margin="16,0,0,0" VerticalAlignment="Center" Visibility="{Binding HasAction, Converter={StaticResource BoolVis}}"/>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <!-- 筛选 -->
+      <Grid Grid.Row="3" Margin="0,0,0,10">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <RadioButton Style="{StaticResource Pill}" GroupName="f" IsChecked="{Binding FilterAll}" Content="{Binding FilterAllText}"/>
+          <RadioButton Style="{StaticResource Pill}" GroupName="f" IsChecked="{Binding FilterApps}" Content="{Binding FilterAppsText}" ToolTip="有窗口、你正在用的软件"/>
+          <RadioButton Style="{StaticResource Pill}" GroupName="f" IsChecked="{Binding FilterBg}" Content="{Binding FilterBgText}" ToolTip="没有窗口、在后台运行的程序（包括缩到任务栏右下角的软件）"/>
+          <RadioButton Style="{StaticResource Pill}" GroupName="f" IsChecked="{Binding FilterSys}" Content="{Binding FilterSysText}" ToolTip="Windows 自带的系统组件"/>
+        </StackPanel>
+        <Grid Width="300" Height="34" HorizontalAlignment="Right">
+          <TextBox Style="{StaticResource SearchBox}" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
+          <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="11,0,0,0" IsHitTestVisible="False"/>
+          <TextBlock Text="搜索程序名、用途或进程号" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="34,0,0,0" IsHitTestVisible="False"
+                     Visibility="{Binding SearchEmpty, Converter={StaticResource BoolVis}}"/>
+          <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Right" Margin="0,0,4,0" Command="{Binding ClearSearchCommand}"
+                  Visibility="{Binding SearchEmpty, Converter={StaticResource InvBoolVis}}" ToolTip="清空">
+            <TextBlock Text="&#xE711;" FontFamily="{StaticResource IconFont}" Foreground="{DynamicResource SubTextBrush}" FontSize="11"/>
+          </Button>
+        </Grid>
+      </Grid>
+
+      <!-- 列表（表格） -->
+      <Border Grid.Row="4" Style="{StaticResource Card}" CornerRadius="8" Padding="0">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+          </Grid.RowDefinitions>
+          <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1" Padding="8,9,16,9">
+            <Grid TextElement.Foreground="{DynamicResource FaintBrush}" TextElement.FontSize="12">
+              <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="22"/>
+                        <ColumnDefinition Width="32"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="96"/>
+                        <ColumnDefinition Width="78"/>
+                        <ColumnDefinition Width="170"/>
+                        <ColumnDefinition Width="188"/>              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="2" Text="程序和用途"/>
+              <TextBlock Grid.Column="3" Text="类型"/>
+              <TextBlock Grid.Column="4" Text="进程数"/>
+              <TextBlock Grid.Column="5" Text="内存" HorizontalAlignment="Right" Margin="0,0,14,0"/>
+            </Grid>
+          </Border>
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Groups}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel>
+                    <ToggleButton Style="{StaticResource RowToggle}" IsChecked="{Binding IsExpanded, Mode=TwoWay}">
+                      <Grid Margin="8,6,10,6" MinHeight="30">
+                        <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="22"/>
+                        <ColumnDefinition Width="32"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="96"/>
+                        <ColumnDefinition Width="78"/>
+                        <ColumnDefinition Width="170"/>
+                        <ColumnDefinition Width="188"/>                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding Chevron}" FontFamily="{StaticResource IconFont}" FontSize="10" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center"/>
+                        <Grid Grid.Column="1" Width="22" Height="22" HorizontalAlignment="Left" VerticalAlignment="Center">
+                          <Border CornerRadius="5" Background="{Binding LetterBg}" Visibility="{Binding NoIcon, Converter={StaticResource BoolVis}}">
+                            <TextBlock Text="{Binding Letter}" Foreground="White" FontWeight="SemiBold" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                          </Border>
+                          <Image Source="{Binding Icon}" Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality" Visibility="{Binding HasIcon, Converter={StaticResource BoolVis}}"/>
+                        </Grid>
+                        <Grid Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+                          <TextBlock Grid.Column="1" Text="{Binding Desc}" Foreground="{DynamicResource SubTextBrush}" TextTrimming="CharacterEllipsis" Margin="12,0,0,0" ToolTip="{Binding DescTip}"/>
+                        </Grid>
+                        <Border Grid.Column="3" CornerRadius="4" Padding="6,1" Background="{Binding TagBg}" HorizontalAlignment="Left" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Tag}" FontSize="11" Foreground="{Binding TagFg}"/>
+                        </Border>
+                        <TextBlock Grid.Column="4" Text="{Binding CountText}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" FontSize="12"/>
+                        <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" ToolTip="{Binding PctText}">
+                          <Grid Width="64" Height="4" VerticalAlignment="Center" Margin="0,0,10,0">
+                            <Border Background="{DynamicResource TrackBrush}" CornerRadius="2"/>
+                            <Border Background="{DynamicResource SegProgBrush}" CornerRadius="2" Width="{Binding BarPx}" HorizontalAlignment="Left">
+                              <Border.LayoutTransform><ScaleTransform ScaleX="0.4266"/></Border.LayoutTransform>
+                            </Border>
+                          </Grid>
+                          <TextBlock Text="{Binding MemText}" FontWeight="SemiBold" Width="72" TextAlignment="Right" FontFamily="Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="6" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                          <Button Content="暂时释放" Style="{StaticResource SmallButton}" Command="{Binding TrimCommand}" Margin="0,0,6,0"
+                                  ToolTip="不会关掉程序，只让它暂时让出不用的内存。再用到时可能会卡一下，占用也会慢慢回来；真要腾出内存，要关掉它。"/>
+                          <Button Content="{Binding CloseLabel}" Style="{StaticResource SmallDanger}" Command="{Binding CloseCommand}"
+                                  Visibility="{Binding CanClose, Converter={StaticResource BoolVis}}"/>
+                          <Border Visibility="{Binding IsCritical, Converter={StaticResource BoolVis}}" Padding="8,4" Background="Transparent" ToolTip="{Binding LockTip}">
+                            <TextBlock Text="{Binding LockText}" FontSize="12" Foreground="{DynamicResource FaintBrush}"/>
+                          </Border>
+                        </StackPanel>
+                      </Grid>
+                    </ToggleButton>
+                  <Border Visibility="{Binding IsExpanded, Converter={StaticResource BoolVis}}" Background="{DynamicResource ChildBgBrush}"
+                          BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" CornerRadius="6" Padding="0,4,0,6">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Data.Tip}" TextWrapping="Wrap" Foreground="{DynamicResource SubTextBrush}" FontSize="12" Margin="62,6,24,4"/>
+                      <ItemsControl ItemsSource="{Binding Children}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Border Background="Transparent" Padding="62,4,28,4" ToolTip="{Binding Tooltip}">
+                              <Border.ContextMenu>
+                                <ContextMenu>
+                                  <MenuItem Header="打开所在文件夹" Command="{Binding OpenFolderCommand}" IsEnabled="{Binding CanOpen}"/>
+                                  <MenuItem Header="复制进程信息" Command="{Binding CopyCommand}"/>
+                                </ContextMenu>
+                              </Border.ContextMenu>
+                              <Grid>
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="*"/>
+                                  <ColumnDefinition Width="190"/>
+                                  <ColumnDefinition Width="92"/>
+                                  <ColumnDefinition Width="74"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Role}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Info}" Foreground="{DynamicResource FaintBrush}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Mem}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                                <Button Grid.Column="3" Content="结束" Style="{StaticResource SmallDanger}" Command="{Binding KillCommand}" HorizontalAlignment="Right" Padding="9,2"
+                                        Visibility="{Binding CanKill, Converter={StaticResource BoolVis}}"/>
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                    <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="12,0"/>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+      <!-- 状态栏 -->
+      <Grid Grid.Row="5" Margin="0,10,0,0">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding Status}" Foreground="{DynamicResource SubTextBrush}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip="{Binding Status}"/>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <TextBlock Foreground="{DynamicResource FaintBrush}" FontSize="12" VerticalAlignment="Center">
+            <Run Text="{Binding CountText, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding RefreshText, Mode=OneWay}"/>
+          </TextBlock>
+          <StackPanel Orientation="Horizontal" Visibility="{Binding NotAdmin, Converter={StaticResource BoolVis}}" Margin="14,0,0,0">
+            <TextBlock Text="部分系统进程需要管理员权限才能结束" Foreground="{DynamicResource FaintBrush}" FontSize="12" VerticalAlignment="Center"/>
+            <Button Content="以管理员身份重新打开" Style="{StaticResource LinkButton}" Command="{Binding ElevateCommand}" Margin="4,0,0,0"
+                    ToolTip="Windows 会弹出确认框。有了管理员权限，才能看到系统程序的详细信息，并结束系统和其他用户的进程。"/>
+          </StackPanel>
+        </StackPanel>
+      </Grid>
+    </Grid>
+
+    <!-- 确认框 -->
+    <Grid Background="{DynamicResource OverlayBrush}" Visibility="{Binding DialogVisible, Converter={StaticResource BoolVis}}">
+      <Border Style="{StaticResource Card}" Width="480" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="26,22">
+        <StackPanel>
+          <TextBlock Text="{Binding DialogTitle}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding DialogText}" TextWrapping="Wrap" Margin="0,12,0,0" Foreground="{DynamicResource SubTextBrush}" LineHeight="21"/>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+            <Button Content="{Binding DialogSecondary}" Command="{Binding DialogSecondaryCommand}" Style="{StaticResource SecondaryButton}" Margin="0,0,8,0"
+                    Visibility="{Binding DialogShowSecondary, Converter={StaticResource BoolVis}}" IsCancel="True"/>
+            <Button Content="{Binding DialogPrimary}" Command="{Binding DialogPrimaryCommand}" Style="{StaticResource DangerButton}"
+                    Visibility="{Binding DialogDanger, Converter={StaticResource BoolVis}}"/>
+            <Button Content="{Binding DialogPrimary}" Command="{Binding DialogPrimaryCommand}" Style="{StaticResource AccentButton}"
+                    Visibility="{Binding DialogDanger, Converter={StaticResource InvBoolVis}}"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

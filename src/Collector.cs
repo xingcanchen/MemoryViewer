@@ -538,8 +538,24 @@ namespace MemoryViewer
                 .CompareTo(a.P.ExeKey == "memory compression" ? a.P.WorkingSet : a.P.PrivateWS));
         }
 
+        static readonly Regex ShippingExe = new Regex(@"-(Win64|Win32|WinGDK)-Shipping$", RegexOptions.IgnoreCase);
+        static readonly HashSet<string> GameDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { "Binaries", "Win64", "Win32", "WinGDK", "Client", "Game", "Engine", "Bin", "x64" };
+
         static string BestName(ProcInfo m)
         {
+            if (m.Path != null && ShippingExe.IsMatch(Path.GetFileNameWithoutExtension(m.Path)) && m.FileDesc == null)
+            {
+                // 虚幻引擎做的游戏，程序名都是 xxx-Win64-Shipping，用游戏所在文件夹的名字更好认
+                string d = Path.GetDirectoryName(m.Path);
+                while (!string.IsNullOrEmpty(d))
+                {
+                    string leaf = Path.GetFileName(d.TrimEnd('\\'));
+                    if (string.IsNullOrEmpty(leaf)) break;
+                    if (!GameDirs.Contains(leaf)) return Regex.Replace(leaf, @"\s*[\(（][^\)）]*[\)）]\s*$", "").Trim();
+                    d = Path.GetDirectoryName(d.TrimEnd('\\'));
+                }
+            }
             string desc = m.FileDesc;
             if (desc != null && desc.Length <= 40 && !Regex.IsMatch(desc, @"^(electron|chromium|node\.?js|python|java\(tm\).*|.*helper.*|.*host.*)$", RegexOptions.IgnoreCase))
                 return desc;
