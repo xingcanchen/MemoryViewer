@@ -324,6 +324,10 @@ namespace MemoryViewer
             G("honkai3", "崩坏3", null, Safety.Normal, "米哈游的游戏《崩坏3》。", TipGame, "结束游戏前最好先在游戏里退出，避免进度没保存。");
             E("honkai3", "bh3");
             R("zfgamebrowser", "游戏内置网页（公告、活动页）");
+            G("yysls", "燕云十六声", null, Safety.Normal, "网易的游戏《燕云十六声》。", TipGame, "结束游戏前最好先在游戏里退出，避免进度没保存。");
+            E("yysls", "yysls");
+            G("wutheringwaves", "鸣潮", null, Safety.Normal, "库洛的游戏《鸣潮》。", TipGame, "结束游戏前最好先在游戏里退出，避免进度没保存。");
+            E("wutheringwaves", "wuthering waves|client-win64-shipping-wuthering");
             G("gameinput", "Microsoft GameInput", Cat.Background, Safety.Caution, "微软的游戏手柄和输入设备服务。", TipBackground);
             E("gameinput", "gameinputredistservice|gameinputsvc");
             G("ace", "ACE 反作弊（腾讯游戏）", Cat.Background, Safety.Caution, "腾讯游戏的反作弊程序，玩过腾讯游戏后可能一直留在后台。", TipBackground);

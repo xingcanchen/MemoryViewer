@@ -371,6 +371,7 @@ namespace MemoryViewer
         {
             if (p.Pid == selfPid) return "k:self";
             if (p.Pid == 4) return "k:syscore";
+            if (p.Path != null && p.Path.IndexOf("\\Wuthering Waves", StringComparison.OrdinalIgnoreCase) >= 0 && Knowledge.KindOf(p.ExeKey) == Kind.Normal) return "k:wutheringwaves";
             string gid = Knowledge.GroupIdForExe(p.ExeKey);
             var parent = parentOf(p);
             var kind = Knowledge.KindOf(p.ExeKey);

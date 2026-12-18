@@ -485,8 +485,17 @@ namespace MemoryViewer
             if (kernel > 0) list.Add(new TileVM { Name = "系统和驱动", MemText = Fmt.Size(kernel), Weight = kernel, Fill = b("TileSysBrush"), Fg = b("TileTextBrush"), Tooltip = "Windows 系统本身和硬件驱动占的内存" });
             if (other > 0) list.Add(new TileVM { Name = "共用文件和临时数据", MemText = Fmt.Size(other), Weight = other, Fill = b("TileOtherBrush"), Fg = b("TileTextBrush"), Tooltip = "多个程序共用的文件（程序本身、打开的大文件、AI 模型等），以及系统临时存着的数据" });
 
-            Tiles.Clear();
-            foreach (var t in list) Tiles.Add(t);
+            bool same = Tiles.Count == list.Count;
+            for (int i = 0; same && i < list.Count; i++)
+            {
+                var a = Tiles[i]; var c = list[i];
+                same = a.Name == c.Name && ReferenceEquals(a.Fill, c.Fill) && Math.Abs(a.Weight - c.Weight) <= Math.Max(16L << 20, a.Weight * 0.03);
+            }
+            if (!same)
+            {
+                Tiles.Clear();
+                foreach (var t in list) Tiles.Add(t);
+            }
             TopText = progs.Count > 0 ? progs[0].Name + " · " + Fmt.Size(progs[0].Private) : "";
         }
 

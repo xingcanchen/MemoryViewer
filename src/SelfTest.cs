@@ -83,6 +83,24 @@ namespace MemoryViewer
             catch (Exception ex) { check("结束进程测试出错：" + ex.Message, false); }
             finally { try { if (victim != null && !victim.HasExited) victim.Kill(); } catch { } }
 
+            // 内存地图：排一次版后不能又把自己标成“需要重新排版”（否则会一直占满 CPU），面积要和占用成正比
+            try
+            {
+                var panel = new TreemapPanel { Gap = 0 };
+                for (int i = 1; i <= 6; i++)
+                    panel.Children.Add(new System.Windows.Controls.ContentControl { DataContext = new TileVM { Weight = i * 100 }, Content = new System.Windows.Controls.TextBlock { Text = "程序 " + i } });
+                panel.Measure(new System.Windows.Size(600, 240));
+                panel.Arrange(new System.Windows.Rect(0, 0, 600, 240));
+                bool stable = panel.IsMeasureValid && panel.IsArrangeValid;
+                foreach (System.Windows.UIElement c in panel.Children) stable &= c.IsMeasureValid && c.IsArrangeValid;
+                check("内存地图排版一次就稳定，不会反复重算", stable);
+                var big = (System.Windows.FrameworkElement)panel.Children[5];
+                var small = (System.Windows.FrameworkElement)panel.Children[0];
+                double ratio = (big.RenderSize.Width * big.RenderSize.Height) / Math.Max(1, small.RenderSize.Width * small.RenderSize.Height);
+                check("内存地图方块面积和占用成正比（6 倍占用 → " + ratio.ToString("0.0") + " 倍面积）", ratio > 5.5 && ratio < 6.5);
+            }
+            catch (Exception ex) { check("内存地图测试出错：" + ex.Message, false); }
+
             check("不会结束本工具自己", Actions.Kill(new Target { Pid = Process.GetCurrentProcess().Id }, Process.GetCurrentProcess().Id) == KillResult.Failed);
 
             // 桌面和任务栏不在“可关闭窗口”里（给桌面发关闭会弹出关机框）

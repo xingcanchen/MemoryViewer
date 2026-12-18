@@ -155,8 +155,9 @@ namespace MemoryViewer
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             bool dark = Array.IndexOf(args, "--light") >= 0 ? false : Array.IndexOf(args, "--dark") >= 0 ? true : Theme.IsDark();
             int si = Array.IndexOf(args, "--style");
-            string style = si >= 0 && si + 1 < args.Length ? args[si + 1].ToUpperInvariant() : "A";
-            if (style != "A" && style != "B" && style != "C") style = "A";
+            // 默认用“内存地图”这一版；A（卡片列表）、C（紧凑清单）可用 --style 切换
+            string style = si >= 0 && si + 1 < args.Length ? args[si + 1].ToUpperInvariant() : "B";
+            if (style != "A" && style != "B" && style != "C") style = "B";
             Theme.Apply(app.Resources, dark, style);
             app.Resources["BoolVis"] = new BooleanToVisibilityConverter();
             app.Resources["InvBoolVis"] = new InvBoolVis();

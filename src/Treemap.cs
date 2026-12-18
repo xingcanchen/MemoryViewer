@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
@@ -35,34 +35,52 @@ namespace MemoryViewer
             return t != null ? Math.Max(0, t.Weight) : 0;
         }
 
+        // 每个子元素的位置只在“量尺寸”这一步算一次；摆放时直接用，不再重新量，否则会反复触发重新排版
+        readonly Dictionary<UIElement, Rect> layout = new Dictionary<UIElement, Rect>();
+        Size layoutSize;
+
+        void Compute(Size size)
+        {
+            layout.Clear();
+            layoutSize = size;
+            var children = InternalChildren.Cast<UIElement>().ToList();
+            var items = children.Select(c => new { c, w = WeightOf(c) }).Where(x => x.w > 0).OrderByDescending(x => x.w).ToList();
+            foreach (var c in children) layout[c] = new Rect(0, 0, 0, 0);
+            double total = items.Sum(x => x.w);
+            if (total <= 0 || size.Width <= 0 || size.Height <= 0) return;
+            double area = size.Width * size.Height;
+            var rects = Squarify(items.Select(x => x.w / total * area).ToList(), new Rect(0, 0, size.Width, size.Height));
+            double g = Gap / 2;
+            for (int i = 0; i < items.Count; i++)
+            {
+                var r = rects[i];
+                layout[items[i].c] = new Rect(r.X + g, r.Y + g, Math.Max(0, r.Width - Gap), Math.Max(0, r.Height - Gap));
+            }
+        }
+
         protected override Size MeasureOverride(Size available)
         {
             double w = double.IsInfinity(available.Width) ? 600 : available.Width;
             double h = double.IsInfinity(available.Height) ? 240 : available.Height;
-            foreach (UIElement c in InternalChildren) c.Measure(new Size(w, h));
+            Compute(new Size(w, h));
+            foreach (UIElement c in InternalChildren)
+            {
+                Rect r;
+                c.Measure(layout.TryGetValue(c, out r) ? r.Size : new Size(0, 0));
+            }
             return new Size(w, h);
         }
 
         protected override Size ArrangeOverride(Size final)
         {
-            var children = InternalChildren.Cast<UIElement>().ToList();
-            var items = children.Select(c => new { c, w = WeightOf(c) }).Where(x => x.w > 0).OrderByDescending(x => x.w).ToList();
-            foreach (var c in children.Where(c => WeightOf(c) <= 0)) c.Arrange(new Rect(0, 0, 0, 0));
-            double total = items.Sum(x => x.w);
-            if (total <= 0 || final.Width <= 0 || final.Height <= 0) return final;
-            double area = final.Width * final.Height;
-            var rects = Squarify(items.Select(x => x.w / total * area).ToList(), new Rect(0, 0, final.Width, final.Height));
-            double g = Gap / 2;
-            for (int i = 0; i < items.Count; i++)
+            if (final != layoutSize) Compute(final);
+            foreach (UIElement c in InternalChildren)
             {
-                var r = rects[i];
-                var inner = new Rect(r.X + g, r.Y + g, Math.Max(0, r.Width - Gap), Math.Max(0, r.Height - Gap));
-                items[i].c.Measure(inner.Size);
-                items[i].c.Arrange(inner);
+                Rect r;
+                c.Arrange(layout.TryGetValue(c, out r) ? r : new Rect(0, 0, 0, 0));
             }
             return final;
         }
-
         static double Worst(List<double> row, double side)
         {
             double s = row.Sum(), max = row.Max(), min = row.Min();
