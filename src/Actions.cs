@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -16,11 +16,12 @@ namespace MemoryViewer
     /// <summary>结束进程、整理内存。每次动手前都核对进程的启动时间，防止进程号被别的程序重新使用后误伤。</summary>
     static class Actions
     {
-        static bool SameProcess(IntPtr h, long createTime)
+        /// <summary>1 = 确认是同一个进程，0 = 进程号已被别的程序用了，-1 = 核对不了。</summary>
+        static int SameProcess(IntPtr h, long createTime)
         {
             long c, e, k, u;
-            if (!Native.GetProcessTimes(h, out c, out e, out k, out u)) return true; // 读不到就不拦
-            return c == createTime;
+            if (!Native.GetProcessTimes(h, out c, out e, out k, out u)) return -1;
+            return c == createTime ? 1 : 0;
         }
 
         public static bool IsAlive(Target t)
@@ -29,7 +30,7 @@ namespace MemoryViewer
             if (h == IntPtr.Zero) return Marshal.GetLastWin32Error() == Native.ERROR_ACCESS_DENIED;
             try
             {
-                if (!SameProcess(h, t.CreateTime)) return false;
+                if (SameProcess(h, t.CreateTime) == 0) return false;
                 return Native.WaitForSingleObject(h, 0) != 0;
             }
             finally { Native.CloseHandle(h); }
@@ -48,7 +49,9 @@ namespace MemoryViewer
             }
             try
             {
-                if (!SameProcess(h, t.CreateTime)) return KillResult.Gone;
+                int same = SameProcess(h, t.CreateTime);
+                if (same == 0) return KillResult.Gone;
+                if (same < 0) return KillResult.Failed; // 核对不了是不是原来那个进程，宁可不动
                 if (Native.WaitForSingleObject(h, 0) == 0) return KillResult.Gone;
                 if (!Native.TerminateProcess(h, 1))
                 {
@@ -56,8 +59,7 @@ namespace MemoryViewer
                     if (Native.WaitForSingleObject(h, 0) == 0) return KillResult.Gone;
                     return err == Native.ERROR_ACCESS_DENIED ? KillResult.Denied : KillResult.Failed;
                 }
-                Native.WaitForSingleObject(h, 3000);
-                return KillResult.Ok;
+                return Native.WaitForSingleObject(h, 3000) == 0 ? KillResult.Ok : KillResult.Failed;
             }
             finally { Native.CloseHandle(h); }
         }
@@ -78,7 +80,7 @@ namespace MemoryViewer
             if (h == IntPtr.Zero) return false;
             try
             {
-                if (!SameProcess(h, t.CreateTime)) return false;
+                if (SameProcess(h, t.CreateTime) != 1) return false;
                 return Native.EmptyWorkingSet(h);
             }
             finally { Native.CloseHandle(h); }

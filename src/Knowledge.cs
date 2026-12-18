@@ -28,11 +28,11 @@ namespace MemoryViewer
         public const string TipSystem = "系统必需的部分，一般不用管。";
         public const string TipBackground = "后台程序。用不到的话可以关掉，或者在它的设置里关掉开机自动启动。";
         public const string TipApp = "不用的时候可以关掉。";
-        public const string TipBrowser = "每个打开的网页都单独占一份内存。关掉不用的标签页最有效；在浏览器里按 Shift+Esc 能看到具体是哪个网页占得多。";
-        public const string TipWebApp = "这类软件的界面是用网页技术做的，每个窗口、小程序和插件都单独占内存。不用时可以彻底退出（右键托盘图标 → 退出）。";
+        public const string TipBrowser = "每个打开的网页都单独占内存。关掉不用的标签页最有效；在多数浏览器里按 Shift+Esc 能看到具体是哪个网页占得多。";
+        public const string TipWebApp = "这类软件的每个窗口、小程序和插件都单独占内存。不用时可以彻底退出（右键点任务栏右下角的小图标 → 退出）。";
         public const string TipAI = "生成时会把 AI 模型放进内存，所以占得特别多。不生成的时候关掉它，内存会马上回来。";
-        public const string TipDev = "编辑器本身、每个插件和语言服务都各占一份内存。关掉不用的窗口和项目能省不少。";
-        public const string TipVM = "虚拟机或 Linux 子系统（WSL、Docker）占的内存。不用时关掉虚拟机就能腾出来。";
+        public const string TipDev = "软件本身、每个插件和代码分析工具都各占内存。关掉不用的窗口和项目能省不少。";
+        public const string TipVM = "虚拟机、WSL 或 Docker 占的内存。不用时关掉它们就能腾出来。";
 
         static GroupInfo G(string id, string name, Cat? cat, Safety safety, string desc, string tip = null, string note = null)
         {
@@ -69,7 +69,7 @@ namespace MemoryViewer
         {
             // ───────── Windows 本身 ─────────
             G("syscore", "Windows 系统核心", Cat.System, Safety.Critical,
-                "让 Windows 正常运转的核心进程：开机、登录、密码验证、驱动和会话管理等。",
+                "让 Windows 正常运转的核心程序，负责开机、登录、密码验证和硬件驱动等。",
                 TipSystem, "这是系统核心进程，结束会导致死机或蓝屏，所以不能结束。");
             E("syscore", "system", "系统内核：驱动程序和硬件管理");
             E("syscore", "registry", "注册表：保存系统和软件的设置");
@@ -94,7 +94,7 @@ namespace MemoryViewer
             E("memcomp", "memory compression", "压缩存放的内存");
 
             G("svchost", "Windows 后台服务", Cat.System, Safety.Critical,
-                "网络、更新、声音、蓝牙、打印等系统服务都运行在这些 svchost 进程里。展开能看到每个进程里具体是哪些服务。",
+                "网络、更新、声音、蓝牙、打印等系统服务都运行在这些叫 svchost 的进程里。展开能看到每个进程具体管哪些功能。",
                 TipSystem, "svchost 里运行着系统服务，直接结束可能让网络、声音或整个系统出问题，所以不能结束。");
             E("svchost", "svchost");
 
@@ -165,7 +165,7 @@ namespace MemoryViewer
             E("defender", "nissrv", "网络防护：拦截网络攻击");
             E("defender", "mpdefendercoreservice", "防护核心服务");
             E("defender", "securityhealthservice", "安全中心服务");
-            E("defender", "securityhealthsystray", "托盘里的安全中心图标");
+            E("defender", "securityhealthsystray", "任务栏右下角的安全中心图标");
             E("defender", "defenderaiplatformhost|defendersessionhelper|mpcopyaccelerator|sensendr|mssense", "Defender 辅助进程");
             E("defender", "mpcmdrun", "杀毒命令行扫描");
 
@@ -187,7 +187,7 @@ namespace MemoryViewer
             // ───────── 浏览器 ─────────
             G("chrome", "Google Chrome 浏览器", null, Safety.Normal, "谷歌浏览器。每个网页、扩展程序都是单独的进程。", TipBrowser);
             E("chrome", "chrome");
-            G("edge", "Microsoft Edge 浏览器", null, Safety.Normal, "微软 Edge 浏览器。每个网页、扩展程序都是单独的进程；关掉窗口后它也可能留在后台“预先启动”。", TipBrowser);
+            G("edge", "Microsoft Edge 浏览器", null, Safety.Normal, "微软 Edge 浏览器。每个网页、扩展程序都是单独的进程；关掉窗口后它也可能留在后台，好让下次打开更快。", TipBrowser);
             E("edge", "msedge");
             G("firefox", "Firefox 浏览器", null, Safety.Normal, "火狐浏览器。", TipBrowser);
             E("firefox", "firefox");
@@ -248,14 +248,14 @@ namespace MemoryViewer
 
             // ───────── AI 工具 ─────────
             G("claude", "Claude", null, Safety.Normal,
-                "Claude 桌面版。除了聊天窗口，还包括 Claude Code 会话，以及它启动的各种工具连接（MCP）和命令。",
-                "每个 Claude Code 会话都会启动自己的一套工具连接，会话开得越多占得越多。关掉不用的会话能省一些。");
+                "Claude 桌面版。除了聊天窗口，还包括 Claude Code 会话，以及它启动的外接工具（MCP）和命令。",
+                "每个 Claude Code 会话都会启动自己的一套外接工具，会话开得越多占得越多。关掉不用的会话能省一些。");
             E("claude", "claude|cowork-svc");
             G("chatgpt", "ChatGPT / Codex", null, Safety.Normal, "OpenAI 的 ChatGPT 和 Codex 桌面版，以及它启动的工具。", TipWebApp);
             E("chatgpt", "chatgpt|codex|codex-code-mode-host|codex-computer-use-swift|codex-windows-sandbox-service|node_repl");
             G("antigravity", "Antigravity", null, Safety.Normal, "Google 的 AI 编程工具（Gemini 在这里运行）。language_server 是它分析代码用的后台服务。", TipDev);
             E("antigravity", "antigravity");
-            G("ollama", "Ollama 本地大模型", null, Safety.Normal, "在本机运行大语言模型，模型会整个放进内存或显存。", TipAI);
+            G("ollama", "Ollama 本地大模型", null, Safety.Normal, "在自己电脑上运行 AI 模型，模型会整个放进内存或显卡内存里。", TipAI);
             E("ollama", "ollama|ollama app|ollama_llama_server|llama-server");
             G("lmstudio", "LM Studio", null, Safety.Normal, "本机运行大语言模型的工具。", TipAI);
             E("lmstudio", "lm studio");

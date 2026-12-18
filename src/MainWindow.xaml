@@ -204,11 +204,11 @@
               <TextBlock Text="刷新"/>
             </StackPanel>
           </Button>
-          <Button Style="{StaticResource AccentButton}" Command="{Binding TrimAllCommand}"
-                  ToolTip="让所有程序把暂时不用的内存交出来。数字会马上下降，但程序再用到时会慢慢占回去；想真正腾出内存，要关掉不用的软件。">
+          <Button Style="{StaticResource SecondaryButton}" Command="{Binding TrimAllCommand}" AutomationProperties.Name="全部暂时释放"
+                  ToolTip="让所有程序暂时让出不用的内存。数字会下降，但再用到时可能会卡一下，占用也会慢慢回来；真要腾出内存，要关掉不用的软件。">
             <StackPanel Orientation="Horizontal">
               <TextBlock Text="&#xE945;" FontFamily="{StaticResource IconFont}" VerticalAlignment="Center" Margin="0,0,7,0"/>
-              <TextBlock Text="一键整理内存"/>
+              <TextBlock Text="全部暂时释放"/>
             </StackPanel>
           </Button>
         </StackPanel>
@@ -226,7 +226,7 @@
               </Border>
             </StackPanel>
             <TextBlock Text="{Binding CommitText}" Foreground="{DynamicResource SubTextBrush}" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,6"
-                       ToolTip="所有程序向系统“预订”的内存总量，包括还在内存里的和放到硬盘页面文件里的。到了上限，程序就会报内存不足。"/>
+                       ToolTip="所有程序总共向系统申请的内存，包括在内存里的和暂存在硬盘上的。一旦用满，程序就会提示“内存不足”。"/>
           </Grid>
 
           <Grid Height="14" Margin="0,14,0,0">
@@ -250,7 +250,7 @@
               <TextBlock Text="程序占用" Margin="7,0,6,0" Foreground="{DynamicResource SubTextBrush}"/>
               <TextBlock Text="{Binding ProgText}" FontWeight="SemiBold"/>
             </StackPanel>
-            <StackPanel Style="{StaticResource Legend}" ToolTip="Windows 内核和硬件驱动占的内存，不属于任何一个程序。">
+            <StackPanel Style="{StaticResource Legend}" ToolTip="Windows 系统本身和硬件驱动占的内存，不算在任何单个程序里。">
               <Ellipse Width="9" Height="9" Fill="{DynamicResource SegKernelBrush}" VerticalAlignment="Center"/>
               <TextBlock Text="系统和驱动" Margin="7,0,6,0" Foreground="{DynamicResource SubTextBrush}"/>
               <TextBlock Text="{Binding KernelText}" FontWeight="SemiBold"/>
@@ -260,12 +260,12 @@
               <TextBlock Text="压缩内存" Margin="7,0,6,0" Foreground="{DynamicResource SubTextBrush}"/>
               <TextBlock Text="{Binding CompText}" FontWeight="SemiBold"/>
             </StackPanel>
-            <StackPanel Style="{StaticResource Legend}" ToolTip="多个程序共用的部分（程序文件、打开的大文件、AI 模型文件等）以及系统缓存。">
+            <StackPanel Style="{StaticResource Legend}" ToolTip="多个程序共用的文件（程序本身、打开的大文件、AI 模型等），以及系统临时存着的数据。">
               <Ellipse Width="9" Height="9" Fill="{DynamicResource SegOtherBrush}" VerticalAlignment="Center"/>
-              <TextBlock Text="共用文件和缓存" Margin="7,0,6,0" Foreground="{DynamicResource SubTextBrush}"/>
+              <TextBlock Text="共用文件和临时数据" Margin="7,0,6,0" Foreground="{DynamicResource SubTextBrush}"/>
               <TextBlock Text="{Binding OtherText}" FontWeight="SemiBold"/>
             </StackPanel>
-            <StackPanel Style="{StaticResource Legend}" ToolTip="还能马上拿来用的内存（包括系统随时可以让出来的缓存）。">
+            <StackPanel Style="{StaticResource Legend}" ToolTip="还能马上拿来用的内存（包括系统临时存着、随时能腾出来的数据）。">
               <Ellipse Width="9" Height="9" Fill="{DynamicResource SegAvailBrush}" Stroke="{DynamicResource FaintBrush}" StrokeThickness="0.5" VerticalAlignment="Center"/>
               <TextBlock Text="可用" Margin="7,0,6,0" Foreground="{DynamicResource SubTextBrush}"/>
               <TextBlock Text="{Binding AvailText}" FontWeight="SemiBold"/>
@@ -313,13 +313,13 @@
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
           <RadioButton Style="{StaticResource Pill}" GroupName="f" IsChecked="{Binding FilterAll}" Content="{Binding FilterAllText}"/>
           <RadioButton Style="{StaticResource Pill}" GroupName="f" IsChecked="{Binding FilterApps}" Content="{Binding FilterAppsText}" ToolTip="有窗口、你正在用的软件"/>
-          <RadioButton Style="{StaticResource Pill}" GroupName="f" IsChecked="{Binding FilterBg}" Content="{Binding FilterBgText}" ToolTip="没有窗口、在后台运行的程序（包括缩到托盘的软件）"/>
+          <RadioButton Style="{StaticResource Pill}" GroupName="f" IsChecked="{Binding FilterBg}" Content="{Binding FilterBgText}" ToolTip="没有窗口、在后台运行的程序（包括缩到任务栏右下角的软件）"/>
           <RadioButton Style="{StaticResource Pill}" GroupName="f" IsChecked="{Binding FilterSys}" Content="{Binding FilterSysText}" ToolTip="Windows 自带的系统组件"/>
         </StackPanel>
         <Grid Width="300" Height="34" HorizontalAlignment="Right">
           <TextBox Style="{StaticResource SearchBox}" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"/>
           <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="11,0,0,0" IsHitTestVisible="False"/>
-          <TextBlock Text="搜索程序名、用途或 PID" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="34,0,0,0" IsHitTestVisible="False"
+          <TextBlock Text="搜索程序名、用途或进程号" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center" Margin="34,0,0,0" IsHitTestVisible="False"
                      Visibility="{Binding SearchEmpty, Converter={StaticResource BoolVis}}"/>
           <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Right" Margin="0,0,4,0" Command="{Binding ClearSearchCommand}"
                   Visibility="{Binding SearchEmpty, Converter={StaticResource InvBoolVis}}" ToolTip="清空">
@@ -343,7 +343,7 @@
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="86"/>
                         <ColumnDefinition Width="170"/>
-                        <ColumnDefinition Width="150"/>
+                        <ColumnDefinition Width="176"/>
                       </Grid.ColumnDefinitions>
                       <TextBlock Text="{Binding Chevron}" FontFamily="{StaticResource IconFont}" FontSize="11" Foreground="{DynamicResource FaintBrush}" VerticalAlignment="Center"/>
                       <Grid Grid.Column="1" Width="32" Height="32" HorizontalAlignment="Left" VerticalAlignment="Center">
@@ -371,13 +371,13 @@
                         <TextBlock Text="{Binding PctText}" FontSize="11" Foreground="{DynamicResource FaintBrush}" HorizontalAlignment="Right"/>
                       </StackPanel>
                       <StackPanel Grid.Column="5" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                        <Button Content="释放" Style="{StaticResource SmallButton}" Command="{Binding TrimCommand}" Margin="0,0,6,0"
-                                ToolTip="让它把暂时不用的内存交出来，不会关掉它。它再用到时会慢慢占回去。"/>
+                        <Button Content="暂时释放" Style="{StaticResource SmallButton}" Command="{Binding TrimCommand}" Margin="0,0,6,0"
+                                ToolTip="不会关掉程序，只让它暂时让出不用的内存。再用到时可能会卡一下，占用也会慢慢回来；真要腾出内存，要关掉它。"/>
                         <Button Content="{Binding CloseLabel}" Style="{StaticResource SmallDanger}" Command="{Binding CloseCommand}"
                                 Visibility="{Binding CanClose, Converter={StaticResource BoolVis}}"/>
-                        <Border Visibility="{Binding IsCritical, Converter={StaticResource BoolVis}}" Padding="8,4" CornerRadius="6"
-                                ToolTip="{Binding Data.Note}">
-                          <TextBlock Text="系统必需" FontSize="12" Foreground="{DynamicResource FaintBrush}"/>
+                        <Border Visibility="{Binding IsCritical, Converter={StaticResource BoolVis}}" Padding="8,4" CornerRadius="6" Background="Transparent"
+                                ToolTip="{Binding LockTip}">
+                          <TextBlock Text="{Binding LockText}" FontSize="12" Foreground="{DynamicResource FaintBrush}"/>
                         </Border>
                       </StackPanel>
                     </Grid>
@@ -436,7 +436,8 @@
           </TextBlock>
           <StackPanel Orientation="Horizontal" Visibility="{Binding NotAdmin, Converter={StaticResource BoolVis}}" Margin="14,0,0,0">
             <TextBlock Text="部分系统进程需要管理员权限才能结束" Foreground="{DynamicResource FaintBrush}" FontSize="12" VerticalAlignment="Center"/>
-            <Button Content="以管理员身份重新打开" Style="{StaticResource LinkButton}" Command="{Binding ElevateCommand}" Margin="4,0,0,0"/>
+            <Button Content="以管理员身份重新打开" Style="{StaticResource LinkButton}" Command="{Binding ElevateCommand}" Margin="4,0,0,0"
+                    ToolTip="Windows 会弹出确认框。有了管理员权限，才能看到系统程序的详细信息，并结束系统和其他用户的进程。"/>
           </StackPanel>
         </StackPanel>
       </Grid>

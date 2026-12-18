@@ -129,10 +129,11 @@ namespace MemoryViewer
             while ((status = Native.NtQuerySystemInformation(5, buffer, bufferSize, out ret)) == Native.STATUS_INFO_LENGTH_MISMATCH)
             {
                 Marshal.FreeHGlobal(buffer);
+                buffer = IntPtr.Zero;
                 bufferSize = Math.Max(ret + (1 << 16), bufferSize * 2);
                 buffer = Marshal.AllocHGlobal(bufferSize);
             }
-            if (status != 0) throw new InvalidOperationException("无法读取进程列表（错误 0x" + status.ToString("X8") + "）");
+            if (status != 0) throw new InvalidOperationException("无法读取程序列表（错误码 0x" + status.ToString("X8") + "）");
 
             int offset = 0;
             while (true)
@@ -173,6 +174,7 @@ namespace MemoryViewer
                 while ((status = Native.NtQuerySystemInformation(5, buf, size, out ret)) == Native.STATUS_INFO_LENGTH_MISMATCH)
                 {
                     Marshal.FreeHGlobal(buf);
+                    buf = IntPtr.Zero;
                     size = Math.Max(ret + (1 << 16), size * 2);
                     buf = Marshal.AllocHGlobal(size);
                 }
@@ -188,7 +190,7 @@ namespace MemoryViewer
                     offset += next;
                 }
             }
-            finally { Marshal.FreeHGlobal(buf); }
+            finally { if (buf != IntPtr.Zero) Marshal.FreeHGlobal(buf); }
             return map;
         }
 
@@ -241,7 +243,6 @@ namespace MemoryViewer
     static class Grouper
     {
         static readonly string WinDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
-        static readonly string[] Bases = BuildBases();
         static readonly Regex VersionSeg = new Regex(@"^(app-|v)?\d+([._-]\d+)+.*$|^\d+$|^[0-9a-f]{16,}$", RegexOptions.IgnoreCase);
         static readonly HashSet<string> GenericSeg = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -265,7 +266,10 @@ namespace MemoryViewer
             "src", "bin", "dist", "lib", "launcher", "scripts", "script", "runtime", "app", "build", "out", "node", "python", "server", "tools", "node_modules", ".bin", "cli", "resources", "Scripts"
         };
 
-        static string[] BuildBases()
+        // 这些目录里的软件按惯例装在“厂商\产品”两级文件夹下，可以按前两级合并同一软件的多个程序
+        static readonly string[] InstallBases = BuildInstallBases();
+
+        static string[] BuildInstallBases()
         {
             var list = new List<string>();
             Action<string> add = p => { if (!string.IsNullOrEmpty(p)) list.Add(p.TrimEnd('\\') + "\\"); };
@@ -277,7 +281,6 @@ namespace MemoryViewer
             add(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
             add(Environment.GetEnvironmentVariable("ProgramW6432"));
             add(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
-            add(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
             return list.Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(x => x.Length).ToArray();
         }
 
@@ -295,6 +298,7 @@ namespace MemoryViewer
                 if (root != null && !knownRoots.ContainsKey(root)) knownRoots[root] = "k:" + gid;
             }
 
+            int selfSession = System.Diagnostics.Process.GetCurrentProcess().SessionId;
             var memo = new Dictionary<int, string>();
             var visiting = new HashSet<int>();
             Func<ProcInfo, string> keyOf = null;
@@ -332,6 +336,8 @@ namespace MemoryViewer
             foreach (var p in s.Procs)
             {
                 string k = keyOf(p);
+                // 同一台电脑上其他登录用户的程序单独成组，免得关自己的软件时连带关掉别人的
+                if (p.SessionId != 0 && p.SessionId != selfSession) k += "@" + p.SessionId;
                 GroupData g;
                 if (!groups.TryGetValue(k, out g)) { g = new GroupData { Key = k }; groups[k] = g; }
                 g.Procs.Add(new ProcData { P = p });
@@ -342,7 +348,20 @@ namespace MemoryViewer
                 if (p.HasWindow) g.HasWindow = true;
             }
 
-            foreach (var g in groups.Values) Describe(g, s, parentOf);
+            foreach (var g in groups.Values)
+            {
+                int at = g.Key.LastIndexOf('@');
+                string baseKey = at > 0 && g.Key.Substring(at + 1).All(char.IsDigit) ? g.Key.Substring(0, at) : g.Key;
+                string realKey = g.Key;
+                g.Key = baseKey;
+                Describe(g, s, parentOf);
+                g.Key = realKey;
+                if (realKey != baseKey)
+                {
+                    g.Name += "（其他登录用户）";
+                    g.Note = "这是同一台电脑上另一个登录用户的程序。" + (g.Note ?? "");
+                }
+            }
             return groups.Values.ToList();
         }
 
@@ -423,33 +442,37 @@ namespace MemoryViewer
                 int us = pkg.IndexOf('_');
                 return "pkg\\" + (us > 0 ? pkg.Substring(0, us) : pkg);
             }
+            int steam = dir.IndexOf("\\steamapps\\common\\", StringComparison.OrdinalIgnoreCase);
+            if (steam >= 0)
+            {
+                string game = dir.Substring(steam + 18).Split('\\')[0];
+                return "steam\\" + game;
+            }
             string rel = null;
-            foreach (var b in Bases)
+            foreach (var b in InstallBases)
             {
                 if (dir.StartsWith(b, StringComparison.OrdinalIgnoreCase)) { rel = dir.Substring(b.Length); break; }
             }
-            if (rel == null)
+            if (rel != null)
             {
-                // 其他盘：去掉盘符
-                int colon = dir.IndexOf(":\\", StringComparison.Ordinal);
-                rel = colon >= 0 ? dir.Substring(colon + 2) : dir;
-                int steam = rel.IndexOf("steamapps\\common\\", StringComparison.OrdinalIgnoreCase);
-                if (steam >= 0)
+                var segs = rel.Split(new[] { '\\' }, StringSplitOptions.RemoveEmptyEntries);
+                int limit = segs.Length > 0 && segs[0].Equals("Common Files", StringComparison.OrdinalIgnoreCase) ? 3 : 2;
+                var take = new List<string>();
+                foreach (var seg in segs)
                 {
-                    string game = rel.Substring(steam + 17).Split('\\')[0];
-                    return "steam\\" + game;
+                    if (take.Count >= limit) break;
+                    if (VersionSeg.IsMatch(seg) || GenericSeg.Contains(seg)) break;
+                    take.Add(seg);
                 }
+                if (take.Count == 0) return segs.Length > 0 ? segs[0] : null;
+                return string.Join("\\", take);
             }
-            var segs = rel.Split(new[] { '\\' }, StringSplitOptions.RemoveEmptyEntries);
-            var take = new List<string>();
-            foreach (var seg in segs)
-            {
-                if (take.Count >= 2) break;
-                if (VersionSeg.IsMatch(seg) || GenericSeg.Contains(seg)) break;
-                take.Add(seg);
-            }
-            if (take.Count == 0) return segs.Length > 0 ? segs[0] : null;
-            return string.Join("\\", take);
+            // 其他位置（别的盘、桌面、下载文件夹等）：用程序所在的完整文件夹，只去掉末尾的版本号和 bin 之类的通用文件夹，
+            // 免得不同文件夹里的两个软件被当成一个
+            var parts = dir.TrimEnd('\\').Split('\\').ToList();
+            while (parts.Count > 2 && (VersionSeg.IsMatch(parts[parts.Count - 1]) || GenericSeg.Contains(parts[parts.Count - 1])))
+                parts.RemoveAt(parts.Count - 1);
+            return "dir\\" + string.Join("\\", parts);
         }
 
         static void Describe(GroupData g, Snapshot s, Func<ProcInfo, ProcInfo> parentOf)
@@ -675,11 +698,11 @@ namespace MemoryViewer
             { "data_decoder.mojom.DataDecoderService", "数据解析" },
             { "chrome.mojom.UtilWin", "系统辅助工具" },
             { "on_device_model.mojom.OnDeviceModelService", "本地 AI 模型" },
-            { "proxy_resolver.mojom.ProxyResolverFactory", "代理设置解析" },
+            { "proxy_resolver.mojom.ProxyResolverFactory", "网络代理设置解析" },
             { "printing.mojom.PrintBackendService", "打印" },
             { "media.mojom.MediaFoundationServiceBroker", "视频播放解码" },
             { "media.mojom.CdmServiceBroker", "受保护视频播放" },
-            { "edge_search_indexer.mojom.SearchIndexerInterfaceBroker", "历史记录搜索索引" },
+            { "edge_search_indexer.mojom.SearchIndexerInterfaceBroker", "历史记录搜索" },
             { "edge_collections.mojom.CollectionsDataManager", "收藏集" },
             { "unzip.mojom.Unzipper", "解压" },
             { "screen_ai.mojom.ScreenAIServiceFactory", "屏幕文字识别" },
@@ -717,15 +740,14 @@ namespace MemoryViewer
                     chromium = ms.Success && UtilitySub.TryGetValue(ms.Groups[1].Value, out sub) ? sub : "辅助服务";
                 }
                 else if (t == "crashpad-handler") chromium = "崩溃时收集错误报告";
-                else if (t == "broker") chromium = "权限代理";
-                else if (t == "zygote") chromium = "进程模板";
+                else if (t == "broker") chromium = "权限辅助进程";
                 else chromium = "辅助进程（" + t + "）";
             }
 
             string role;
             if (Knowledge.KindOf(p.ExeKey) == Kind.WebView)
             {
-                role = "内嵌网页组件" + (chromium != null ? "：" + chromium : "：主进程");
+                role = "内嵌网页组件" + (chromium != null ? "：" + chromium : "：主程序");
             }
             else if (chromium != null)
             {
@@ -747,7 +769,7 @@ namespace MemoryViewer
                 bool mcp = cmd.IndexOf("mcp", StringComparison.OrdinalIgnoreCase) >= 0;
                 if (cmd.IndexOf("comfyui", StringComparison.OrdinalIgnoreCase) >= 0 && cmd.IndexOf("main.py", StringComparison.OrdinalIgnoreCase) >= 0)
                     role = "ComfyUI 主程序（AI 模型在这里）";
-                else if (mcp && script != null) role = "工具连接（MCP）：" + script;
+                else if (mcp && script != null) role = "外接工具（MCP）：" + script;
                 else if (script != null) role = (friendly ?? p.Exe) + "：" + script;
                 else if (Knowledge.KindOf(p.ExeKey) == Kind.Shell) role = (friendly ?? p.Exe) + (p.HasWindow ? "（" + p.WindowTitle + "）" : "");
                 else role = friendly ?? p.FileDesc ?? p.Exe;

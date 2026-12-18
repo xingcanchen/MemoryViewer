@@ -78,22 +78,31 @@ namespace MemoryViewer
         public ICommand OpenFolderCommand { get; set; }
         public ICommand CopyCommand { get; set; }
 
+        static readonly System.Text.RegularExpressions.Regex SecretArg = new System.Text.RegularExpressions.Regex(
+            @"((?:token|api[_-]?key|access[_-]?key|secret|password|passwd|pwd|auth\w*|bearer|credential|cookie|session[_-]?id)[\w-]*[""']?\s*(?:[=:]\s*|\s+)[""']?(?:(?:bearer|basic|token)\s+)?)[^\s""',;&]+",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static readonly System.Text.RegularExpressions.Regex UrlPassword = new System.Text.RegularExpressions.Regex(
+            @"(://[^:/@\s""']+:)[^@/\s""']+@", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        /// <summary>启动命令里看起来像密码、密钥的参数换成 ***，免得复制时带出去。</summary>
+        internal static string Redact(string s) { return SecretArg.Replace(UrlPassword.Replace(s, "$1***@"), "$1***"); }
+
         public void Update(ProcData d)
         {
             Data = d;
             var p = d.P;
             Role = d.Role;
-            Info = p.Exe + " · PID " + p.Pid;
+            Info = p.Exe + " · 进程号 " + p.Pid;
             long m = p.ExeKey == "memory compression" ? p.WorkingSet : p.PrivateWS;
             Mem = Fmt.Size(m);
             CanKill = !d.Critical;
             CanOpen = p.Path != null;
             var tip = new List<string>();
-            tip.Add(p.Exe + "（PID " + p.Pid + "）");
-            tip.Add("实际占用内存：" + Fmt.Size(m) + "　工作集：" + Fmt.Size(p.WorkingSet) + "　虚拟内存用量：" + Fmt.Size(p.Commit));
+            tip.Add(p.Exe + "（进程号 " + p.Pid + "）");
+            tip.Add("实际占用内存：" + Fmt.Size(m) + "　含共用部分：" + Fmt.Size(p.WorkingSet) + "　虚拟内存用量：" + Fmt.Size(p.Commit));
             if (p.FileDesc != null) tip.Add("文件说明：" + p.FileDesc + (p.Company != null ? "（" + p.Company + "）" : ""));
             if (p.Path != null) tip.Add("位置：" + p.Path);
-            if (p.CommandLine != null) tip.Add("启动命令：" + (p.CommandLine.Length > 600 ? p.CommandLine.Substring(0, 600) + "…" : p.CommandLine));
+            if (p.CommandLine != null) { string cl = Redact(p.CommandLine); tip.Add("启动命令：" + (cl.Length > 600 ? cl.Substring(0, 600) + "…" : cl)); }
             if (p.Services != null && p.Services.Count > 0)
                 tip.Add("包含的服务：" + string.Join("、", p.Services.Select(x => x.Value + "（" + x.Key + "）")));
             Tooltip = string.Join("\n", tip);
@@ -105,7 +114,7 @@ namespace MemoryViewer
         public string Key;
         public GroupData Data;
         public long SortKey = -1;
-        string name, desc, descTip, memText, pctText, countText, tag, letter, chevron = "\uE76C", closeLabel, statusText;
+        string name, desc, descTip, memText, pctText, countText, tag, letter, chevron = "\uE76C", closeLabel, statusText, lockText, lockTip;
         double barPx;
         bool expanded, canClose, isCritical;
         ImageSource icon;
@@ -129,6 +138,8 @@ namespace MemoryViewer
         public string Chevron { get { return chevron; } set { Set(ref chevron, value); } }
         public string CloseLabel { get { return closeLabel; } set { Set(ref closeLabel, value); } }
         public string StatusText { get { return statusText; } set { Set(ref statusText, value); } }
+        public string LockText { get { return lockText; } set { Set(ref lockText, value); } }
+        public string LockTip { get { return lockTip; } set { Set(ref lockTip, value); } }
         public double BarPx { get { return barPx; } set { Set(ref barPx, value); } }
         public bool CanClose { get { return canClose; } set { Set(ref canClose, value); } }
         public bool IsCritical { get { return isCritical; } set { Set(ref isCritical, value); } }
@@ -317,7 +328,7 @@ namespace MemoryViewer
             double commitRatio = s.CommitLimit > 0 ? (double)s.CommitTotal / s.CommitLimit : 0;
             CommitText = "虚拟内存用量 " + Fmt.Size(s.CommitTotal) + " / " + Fmt.Size(s.CommitLimit) + "（" + Fmt.Pct(commitRatio) + "）";
             CommitWarn = commitRatio >= 0.85;
-            CommitWarnText = "虚拟内存快用完了（" + Fmt.Pct(commitRatio) + "）：再打开大程序或加载大模型，可能会提示“内存不足”或直接崩溃。关掉占用大的程序，或者把虚拟内存（页面文件）调大。";
+            CommitWarnText = "虚拟内存快用完了（" + Fmt.Pct(commitRatio) + "）：再打开大软件或加载 AI 模型，可能会提示“内存不足”或直接崩溃。关掉不用的大程序，或者把虚拟内存调大。";
 
             int procCount = s.Procs.Count;
             CountText = groups.Count + " 个程序 · " + procCount + " 个进程";
@@ -358,9 +369,11 @@ namespace MemoryViewer
             vm.PctText = "占总内存 " + ((double)g.Private / total * 100).ToString(g.Private * 100.0 / total >= 1 ? "0" : "0.0") + "%";
             vm.CountText = g.Procs.Count + " 个进程";
             vm.BarPx = Math.Max(2, 150.0 * g.Private / maxPriv);
-            vm.IsCritical = g.Safety == Safety.Critical;
-            vm.CanClose = g.Safety != Safety.Critical;
-            vm.CloseLabel = g.HasWindow ? "关闭" : "结束";
+            vm.CanClose = g.Safety != Safety.Critical && g.Cat != Cat.System;
+            vm.IsCritical = !vm.CanClose;
+            vm.LockText = g.Safety == Safety.Critical ? "系统必需" : "只能单个结束";
+            vm.LockTip = g.Safety == Safety.Critical ? g.Note : "这是一组系统组件，不能整组关闭。展开后可以单独结束其中某个进程。";
+            vm.CloseLabel = g.HasWindow ? "关闭" : "强制结束";
             string tagKey = g.Cat == Cat.App ? "App" : g.Cat == Cat.Background ? "Bg" : "Sys";
             vm.Tag = g.Cat == Cat.App ? "打开的软件" : g.Cat == Cat.Background ? "后台" : "系统";
             vm.TagBg = (Brush)Application.Current.Resources["Tag" + tagKey + "Bg"];
@@ -461,8 +474,8 @@ namespace MemoryViewer
                 {
                     Lead = g.Name,
                     Text = "　" + Fmt.Size(g.Private) + "（" + g.Procs.Count + " 个进程）。" + (g.Tip ?? ""),
-                    HasAction = g.Safety != Safety.Critical,
-                    ActionText = g.HasWindow ? "关闭它" : "结束它",
+                    HasAction = g.Safety != Safety.Critical && g.Cat != Cat.System,
+                    ActionText = g.HasWindow ? "关闭它" : "强制结束",
                     ActionCommand = new Relay(_ => CloseGroup(vm)),
                     Dot = dotBrush,
                 });
@@ -470,7 +483,7 @@ namespace MemoryViewer
             if (comp >= 1536L << 20)
                 items.Add(new DiagVM { Lead = "内存压缩", Text = "　" + Fmt.Size(comp) + "。系统正在压缩暂时不用的数据来腾地方，说明内存偏紧。关掉大程序后会自动变小。", Dot = (Brush)Application.Current.Resources["SegCompBrush"] });
             if (s.KernelNonpaged >= 2L << 30)
-                items.Add(new DiagVM { Lead = "系统驱动", Text = "　占了 " + Fmt.Size(s.KernelNonpaged) + "，明显偏高，可能有驱动在不断占用内存不释放。重启电脑能恢复；如果经常这样，多半是网卡、杀毒或外设驱动的问题。", Dot = (Brush)Application.Current.Resources["SegKernelBrush"] });
+                items.Add(new DiagVM { Lead = "系统驱动", Text = "　占了 " + Fmt.Size(s.KernelNonpaged) + "，明显偏高，可能是某个驱动一直占着内存不放。重启电脑能恢复；如果经常这样，多半是网卡、杀毒软件或外接设备的驱动有问题。", Dot = (Brush)Application.Current.Resources["SegKernelBrush"] });
 
             Diagnosis.Clear();
             foreach (var d in items) Diagnosis.Add(d);
@@ -500,32 +513,57 @@ namespace MemoryViewer
             if (t != null) t.TrySetResult(result);
         }
 
+        static readonly int SelfSession = Process.GetCurrentProcess().SessionId;
+
+        /// <summary>自检用：一个属于指定登录会话的普通进程，会不会被算进整组关闭的对象。</summary>
+        internal static int TargetsForTest(int session)
+        {
+            var pd = new ProcData { P = new ProcInfo { Pid = 999999, SessionId = session, Exe = "x.exe", ExeKey = "x" } };
+            return TargetsOf(new[] { pd }, -1).Count;
+        }
+        /// <summary>整组关闭的对象：不含本工具、系统必需的进程，也不含其他登录用户的进程。</summary>
         static List<Target> TargetsOf(IEnumerable<ProcData> procs, int selfPid)
         {
-            return procs.Where(x => x.P.Pid != selfPid && !x.Critical)
+            return procs.Where(x => x.P.Pid != selfPid && !x.Critical && (x.P.SessionId == SelfSession || x.P.SessionId == 0))
                 .Select(x => new Target { Pid = x.P.Pid, ParentPid = x.P.ParentPid, CreateTime = x.P.CreateTime }).ToList();
+        }
+
+        static string ExeList(IEnumerable<ProcData> procs)
+        {
+            var names = procs.Select(x => x.P.Exe).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return string.Join("、", names.Take(6)) + (names.Count > 6 ? " 等 " + names.Count + " 种" : "");
         }
 
         async void CloseGroup(GroupVM vm)
         {
             var g = vm.Data;
-            if (g == null || g.Safety == Safety.Critical) return;
-            var targets = TargetsOf(g.Procs, selfPid);
-            if (targets.Count == 0) return;
-            bool hasWin = g.HasWindow;
+            if (g == null || g.Safety == Safety.Critical || g.Cat == Cat.System) return;
+            var all = TargetsOf(g.Procs, selfPid);
+            if (all.Count == 0) return;
+            // 只对确认还是原来那个进程的发出操作（进程号可能已被别的程序重新使用）
+            var targets = await Task.Run(() => all.Where(Actions.IsAlive).ToList());
+            if (targets.Count == 0) { Status = "「" + g.Name + "」已经退出了。"; Refresh(); return; }
+            var pids = new HashSet<int>(targets.Select(t => t.Pid));
+            // 包括在别的虚拟桌面上的窗口：有窗口就先正常关闭，让软件有机会提示保存
+            int windows = await Task.Run(() => Native.CountCloseableWindows(pids));
+            bool hasWin = windows > 0;
             string text = hasWin
                 ? "会像点窗口右上角的 × 一样正常关闭；有没保存的内容时，软件会提示你保存。"
-                : "它没有窗口，会直接结束它的 " + targets.Count + " 个进程，没保存的内容会丢失。";
-            if (g.Private >= (50L << 20)) text += "\n\n预计能腾出约 " + Fmt.Size(g.Private) + "。";
+                : "它没有窗口，会直接强制结束它的 " + targets.Count + " 个进程，没保存的内容会丢失。";
+            text += "\n\n涉及的程序：" + ExeList(g.Procs.Where(x => pids.Contains(x.P.Pid)));
+            if (g.Private >= (50L << 20)) text += "\n预计能腾出约 " + Fmt.Size(g.Private) + "。";
             if (g.Note != null) text += "\n\n" + g.Note;
-            if (!await Ask((hasWin ? "关闭" : "结束") + "「" + g.Name + "」？", text, hasWin ? "关闭" : "结束", "取消")) return;
+            if (!await Ask((hasWin ? "关闭" : "强制结束") + "「" + g.Name + "」？", text, hasWin ? "关闭" : "强制结束", "取消")) return;
+            // 确认框停留期间进程可能已经退出、进程号被别的程序用了：动手前再核对一次
+            targets = await Task.Run(() => targets.Where(Actions.IsAlive).ToList());
+            if (targets.Count == 0) { Status = "「" + g.Name + "」已经退出了。"; Refresh(); return; }
+            pids = new HashSet<int>(targets.Select(t => t.Pid));
 
             long before = Actions.AvailablePhys();
             string name = g.Name;
             if (hasWin)
             {
                 Status = "正在关闭「" + name + "」…";
-                var pids = new HashSet<int>(targets.Select(t => t.Pid));
                 await Task.Run(() => Native.PostCloseToWindows(pids));
                 List<Target> remaining = targets;
                 for (int i = 0; i < 16; i++)
@@ -537,9 +575,9 @@ namespace MemoryViewer
                 if (remaining.Count > 0)
                 {
                     bool force = await Ask("「" + name + "」还没有完全退出",
-                        "还有 " + remaining.Count + " 个进程在运行。很多软件点 × 只是缩到了托盘，并没有退出；也可能正在等你确认要不要保存。\n\n要强制结束吗？没保存的内容会丢失。",
+                        "还有 " + remaining.Count + " 个进程在运行。很多软件点 × 只是缩到了任务栏右下角，并没有退出；也可能正在等你确认要不要保存。\n\n要强制结束吗？没保存的内容会丢失。",
                         "强制结束", "先不用");
-                    if (!force) { Status = "已发送关闭请求，「" + name + "」还在运行。"; Refresh(); return; }
+                    if (!force) { Status = "已经请「" + name + "」关闭，它还在运行。"; Refresh(); return; }
                     if (!await KillTargets(remaining, name)) { Refresh(); return; }
                 }
             }
@@ -553,7 +591,7 @@ namespace MemoryViewer
             Refresh();
         }
 
-        /// <summary>返回 false 表示有进程因为权限不够没结束。</summary>
+        /// <summary>返回 false 表示有进程没能结束（权限不够或核对不了）。</summary>
         async Task<bool> KillTargets(List<Target> targets, string name)
         {
             Status = "正在结束「" + name + "」…";
@@ -562,7 +600,7 @@ namespace MemoryViewer
             {
                 if (!IsAdmin)
                 {
-                    if (await Ask("需要管理员权限", "「" + name + "」有 " + r[KillResult.Denied] + " 个进程需要管理员权限才能结束。以管理员身份重新打开本工具后再试一次。", "以管理员身份重新打开", "知道了", false))
+                    if (await Ask("需要管理员权限", "「" + name + "」有 " + r[KillResult.Denied] + " 个进程需要管理员权限才能结束。以管理员身份重新打开本工具后再试一次（Windows 会弹出确认框）。", "以管理员身份重新打开", "知道了", false))
                         Elevate();
                 }
                 else
@@ -572,7 +610,11 @@ namespace MemoryViewer
                 Status = "「" + name + "」有 " + r[KillResult.Denied] + " 个进程没能结束。";
                 return false;
             }
-            if (r[KillResult.Failed] > 0) Status = "「" + name + "」有 " + r[KillResult.Failed] + " 个进程没能结束。";
+            if (r[KillResult.Failed] > 0)
+            {
+                Status = "「" + name + "」有 " + r[KillResult.Failed] + " 个进程没能结束。";
+                return false;
+            }
             return true;
         }
 
@@ -582,19 +624,19 @@ namespace MemoryViewer
             if (d == null || d.Critical) return;
             string text = d.Role + "\n属于「" + g.Name + "」。\n\n结束后这部分功能会停止，没保存的内容会丢失。";
             if (g.Data != null && g.Data.Note != null) text += "\n\n" + g.Data.Note;
-            if (!await Ask("结束 " + d.P.Exe + "（PID " + d.P.Pid + "）？", text, "结束", "取消")) return;
+            if (!await Ask("结束 " + d.P.Exe + "（进程号 " + d.P.Pid + "）？", text, "结束", "取消")) return;
             var t = new List<Target> { new Target { Pid = d.P.Pid, ParentPid = d.P.ParentPid, CreateTime = d.P.CreateTime } };
             long before = Actions.AvailablePhys();
             if (await KillTargets(t, d.P.Exe))
             {
                 await Task.Delay(500);
                 long delta = Actions.AvailablePhys() - before;
-                Status = "已结束 " + d.P.Exe + "（PID " + d.P.Pid + "）" + (delta > (16L << 20) ? "，可用内存多了 " + Fmt.Size(delta) + "。" : "。");
+                Status = "已结束 " + d.P.Exe + "（进程号 " + d.P.Pid + "）" + (delta > (16L << 20) ? "，可用内存多了 " + Fmt.Size(delta) + "。" : "。");
             }
             Refresh();
         }
 
-        /// <summary>整理这些进程，返回（成功个数，交还的内存字节数）。</summary>
+        /// <summary>暂时释放这些进程的内存，返回（成功个数，让出的内存字节数）。</summary>
         static Tuple<int, long> TrimTargets(List<Target> targets)
         {
             var before = Collector.QuickPrivate();
@@ -606,42 +648,41 @@ namespace MemoryViewer
             {
                 string k = t.Pid + ":" + t.CreateTime;
                 long b, a;
-                if (before.TryGetValue(k, out b) && after.TryGetValue(k, out a) && b > a) freed += b - a;
+                if (before.TryGetValue(k, out b) && after.TryGetValue(k, out a)) freed += b - a;
             }
-            return Tuple.Create(ok, freed);
+            return Tuple.Create(ok, Math.Max(0, freed));
         }
 
-        const string TrimExplain = "它会把暂时不用的内存挪到硬盘上的虚拟内存里，数字会马上下降；但程序再用到这些内容时要从硬盘读回来，可能会卡一下，过一会儿占用也会慢慢回来。想真正腾出内存，还是要关掉不用的软件。";
+        const string TrimExplain = "程序暂时不用的内存会先让出来（需要时写到硬盘上），数字会马上下降。但程序再用到时要重新读回来，可能会卡一下，占用也会慢慢回来。想真正腾出内存，还是得关掉不用的软件。";
 
         async void TrimGroup(GroupVM vm)
         {
             var g = vm.Data;
             if (g == null) return;
             if (g.Private >= (2L << 30) &&
-                !await Ask("释放「" + g.Name + "」的内存？", "它现在占了 " + Fmt.Size(g.Private) + "。" + TrimExplain, "释放", "取消", false)) return;
+                !await Ask("暂时释放「" + g.Name + "」的内存？", "它现在占了 " + Fmt.Size(g.Private) + "。" + TrimExplain, "暂时释放", "取消", false)) return;
             var targets = g.Procs.Where(x => x.P.Pid > 4 && x.P.ExeKey != "memory compression")
                 .Select(x => new Target { Pid = x.P.Pid, ParentPid = x.P.ParentPid, CreateTime = x.P.CreateTime }).ToList();
-            Status = "正在释放「" + g.Name + "」的内存…";
+            Status = "正在暂时释放「" + g.Name + "」的内存…";
             var r = await Task.Run(() => TrimTargets(targets));
             if (r.Item1 == 0)
                 Status = "「" + g.Name + "」的内存释放不了" + (IsAdmin ? "（受系统保护）。" : "，可能需要以管理员身份打开本工具。");
             else
-                Status = "「" + g.Name + "」交出了 " + Fmt.Size(r.Item2) + " 暂时不用的内存。它再用到时会慢慢占回一部分；想彻底腾出来要关掉它。";
+                Status = "「" + g.Name + "」暂时让出了 " + Fmt.Size(r.Item2) + " 不用的内存。再用到时会慢慢占回一部分；想真正腾出来，要关掉它。";
             Refresh();
         }
 
         async void TrimAll()
         {
             if (lastSnap == null) return;
-            if (!await Ask("整理所有程序的内存？", "会让所有程序把暂时不用的内存交出来。" + TrimExplain, "整理", "取消", false)) return;
+            if (!await Ask("暂时释放所有程序的内存？", "会让所有程序暂时让出不用的内存。" + TrimExplain, "暂时释放", "取消", false)) return;
             var targets = lastSnap.Procs.Where(p => p.Pid > 4 && p.ExeKey != "memory compression" && p.ExeKey != "secure system" && p.ExeKey != "registry")
                 .Select(p => new Target { Pid = p.Pid, ParentPid = p.ParentPid, CreateTime = p.CreateTime }).ToList();
-            Status = "正在整理内存…";
+            Status = "正在暂时释放所有程序的内存…";
             var r = await Task.Run(() => TrimTargets(targets));
-            Status = "整理完成：" + r.Item1 + " 个程序一共交出了 " + Fmt.Size(r.Item2) + " 暂时不用的内存。它们再用到时会慢慢占回去。";
+            Status = "已完成：" + r.Item1 + " 个程序一共暂时让出了 " + Fmt.Size(r.Item2) + " 不用的内存。再用到时会慢慢占回去。";
             Refresh();
         }
-
         void OpenFolder(ProcVM p)
         {
             var path = p.Data != null ? p.Data.P.Path : null;

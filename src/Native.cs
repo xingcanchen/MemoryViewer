@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -77,6 +77,9 @@ namespace MemoryViewer
         [DllImport("user32.dll")]
         public static extern int GetWindowLong(IntPtr h, int index);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
+
         [DllImport("user32.dll")]
         public static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
 
@@ -125,8 +128,14 @@ namespace MemoryViewer
             return result;
         }
 
+        /// <summary>这些进程有几个能正常关闭的窗口（包括在别的虚拟桌面上的）。</summary>
+        public static int CountCloseableWindows(HashSet<int> pids)
+        {
+            return PostCloseToWindows(pids, false);
+        }
+
         /// <summary>给这些进程的所有可见顶层窗口发送“关闭”，相当于点窗口右上角的 ×。</summary>
-        public static int PostCloseToWindows(HashSet<int> pids)
+        public static int PostCloseToWindows(HashSet<int> pids, bool send = true)
         {
             int count = 0;
             EnumWindowsProc cb = (h, l) =>
@@ -135,11 +144,16 @@ namespace MemoryViewer
                 if (GetWindow(h, 4) != IntPtr.Zero) return true;
                 int pid;
                 GetWindowThreadProcessId(h, out pid);
-                if (pids.Contains(pid))
-                {
-                    PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
-                    count++;
-                }
+                if (!pids.Contains(pid)) return true;
+                // 桌面和任务栏本身不能发“关闭”（给桌面发会弹出关机对话框）
+                var cls = new StringBuilder(64);
+                GetClassName(h, cls, cls.Capacity);
+                string c = cls.ToString();
+                if (c == "Progman" || c == "WorkerW" || c == "Shell_TrayWnd" || c == "Shell_SecondaryTrayWnd") return true;
+                if ((GetWindowLong(h, -20) & 0x80) != 0) return true;
+                if (GetWindowTextLength(h) <= 0) return true;
+                if (send) PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                count++;
                 return true;
             };
             EnumWindows(cb, IntPtr.Zero);

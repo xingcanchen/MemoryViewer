@@ -89,6 +89,7 @@ namespace MemoryViewer
         [STAThread]
         static void Main(string[] args)
         {
+            if (args.Length > 1 && args[0] == "--selftest") { Environment.Exit(SelfTest.Run(args[1])); return; }
             if (args.Length > 1 && args[0] == "--dump")
             {
                 // 测试用：把分组结果写到文本文件
@@ -105,7 +106,7 @@ namespace MemoryViewer
                 return;
             }
             var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
-            bool dark = Theme.IsDark();
+            bool dark = Array.IndexOf(args, "--light") >= 0 ? false : Array.IndexOf(args, "--dark") >= 0 ? true : Theme.IsDark();
             Theme.Apply(app.Resources, dark);
             app.Resources["BoolVis"] = new BooleanToVisibilityConverter();
             app.Resources["InvBoolVis"] = new InvBoolVis();
