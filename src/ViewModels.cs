@@ -675,7 +675,7 @@ namespace MemoryViewer
         async void TrimAll()
         {
             if (lastSnap == null) return;
-            if (!await Ask("暂时释放所有程序的内存？", "会让所有程序暂时让出不用的内存。" + TrimExplain, "暂时释放", "取消", false)) return;
+            if (!await Ask("暂时释放所有程序的内存？", TrimExplain, "暂时释放", "取消", false)) return;
             var targets = lastSnap.Procs.Where(p => p.Pid > 4 && p.ExeKey != "memory compression" && p.ExeKey != "secure system" && p.ExeKey != "registry")
                 .Select(p => new Target { Pid = p.Pid, ParentPid = p.ParentPid, CreateTime = p.CreateTime }).ToList();
             Status = "正在暂时释放所有程序的内存…";
