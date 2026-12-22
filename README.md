@@ -13,6 +13,12 @@ Windows 桌面小工具：看清每个程序是干什么的、占了多少内存
 
 显示启动命令时，会尽量遮住其中的密钥和密码。
 
+## 下载
+
+在 [Releases](https://github.com/xingcanchen/MemoryViewer/releases/latest) 页下载 zip，解压后双击 `MemoryViewer.exe`，不用安装。需要 64 位 Windows 10 或 11。
+
+程序没有数字签名，第一次打开时 Windows 可能弹出安全提示。介意的话，可以按下面的方法自己编译。
+
 ## 编译和运行
 
 需要 64 位 Windows，以及 Visual Studio 或 Build Tools 自带的 C# 编译器。程序用 .NET Framework 4.8，不依赖第三方库。
